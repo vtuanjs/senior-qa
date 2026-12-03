@@ -30,6 +30,22 @@ try { store = Object.assign(store, JSON.parse(localStorage.getItem('qapath') || 
 const save = () => { try { localStorage.setItem('qapath', JSON.stringify(store)); } catch (e) {} };
 
 let cur = flat[0];
+// URL routes: #<lesson-id>/<step 1-based> for lessons, #practice | #roadmap | #cheats for other pages.
+// User actions run inside nav() and add a history entry; autoplay and restores replace the current one.
+let push = false;
+const nav = fn => { push = true; try { fn(); } finally { push = false; } };
+const pageUrl = () => '#' + (view === 'learn' ? `${cur.id}/${step + 1}` : view);
+function sync() {
+ const u = pageUrl();
+ if (location.hash !== u) history[push ? 'pushState' : 'replaceState'](null, '', u);
+ if (view === 'learn') store.lesson = u;
+ if (store.last !== u) { store.last = u; save(); }
+}
+// Point cur/step at a lesson URL without rendering it (used when landing on Practice/Roadmap/Cheats).
+function restoreLesson(u) {
+ const [id, n] = (u || '').slice(1).split('/'), l = flat.find(x => x.id === id);
+ if (l) { cur = l; step = Math.min(Math.max((parseInt(n, 10) || 1) - 1, 0), l.steps.length - 1); }
+}
 let step = 0, timer = null, view = 'learn', query = '';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -69,6 +85,7 @@ function renderStep() {
  store.seen[l.id] = Math.max(store.seen[l.id] || 0, step);
  if (step === N - 1 && !store.done[l.id]) { store.done[l.id] = 1; renderTree(); }
  save();
+ if (view === 'learn') sync();
  const vals = (s.m || l.mv).split('|');
  const prev = step ? (l.steps[step - 1].m || l.mv).split('|') : vals;
  $('mets').innerHTML = l.m.map((lab, i) => `<div class="met${s.tag === 'PROBLEM' && vals[i] !== prev[i] ? ' bad' : ''}"><small>${esc(lab)}</small><b>${esc(vals[i] || '—')}</b></div>`).join('');
@@ -187,8 +204,7 @@ function go(i) {
 }
 function open(id, s) {
  const l = flat.find(x => x.id === id); if (!l) return;
- cur = l; step = s == null ? 0 : s; view = 'learn';
- if (location.hash.slice(1) !== id) history.replaceState(null, '', '#' + id);
+ cur = l; step = Math.min(Math.max(s || 0, 0), l.steps.length - 1); view = 'learn';
  setView(); renderTree(); renderLesson();
  document.body.classList.remove('drawer');
 }
@@ -203,7 +219,7 @@ function play() {
 function setView() {
  ['learn', 'practice', 'roadmap', 'cheats'].forEach(v => $('v-' + v).classList.toggle('on', v === view));
  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-current', t.dataset.v === view));
- if (view !== 'learn') stop();
+ if (view !== 'learn') { stop(); sync(); }
  if (view === 'practice') renderPractice();
  if (view === 'roadmap') renderRoadmap();
  if (view === 'cheats') renderCheats();
@@ -226,19 +242,22 @@ function renderCheats() {
  $('p-cheats').innerHTML = `<h1>Cheatsheets</h1><p class="sub">Tóm tắt để dán cạnh màn hình. Bấm Copy để lấy dạng text.</p><div class="grid">${C.cheats.map((c, i) => `<div class="box"><h3 style="justify-content:space-between">${esc(c.t)}<button class="btn" data-c="${i}" style="min-height:32px;padding:2px 10px;font-size:12px">Copy</button></h3><ul>${c.i.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>`;
 }
 
+const mobile = matchMedia('(max-width:760px)');
+const toTop = () => { if (mobile.matches) window.scrollTo({top: 0, behavior: reduce ? 'auto' : 'smooth'}); };
+
 $('mods').addEventListener('click', e => {
- const lb = e.target.closest('[data-l]'); if (lb) { stop(); open(lb.dataset.l, store.done[lb.dataset.l] ? 0 : (store.seen[lb.dataset.l] || 0)); return; }
+ const lb = e.target.closest('[data-l]'); if (lb) { stop(); nav(() => open(lb.dataset.l, store.done[lb.dataset.l] ? 0 : (store.seen[lb.dataset.l] || 0))); toTop(); return; }
  const mb = e.target.closest('.mod>button'); if (mb) { const m = mb.parentElement; m.classList.toggle('open'); store['open' + m.dataset.m] = m.classList.contains('open'); mb.setAttribute('aria-expanded', m.classList.contains('open')); save(); }
 });
-$('steps').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { stop(); go(+b.dataset.s); } });
-$('next').onclick = () => { stop(); go(step + 1); };
-$('back').onclick = () => { stop(); go(step - 1); };
+$('steps').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { stop(); nav(() => go(+b.dataset.s)); toTop(); } });
+$('next').onclick = () => { stop(); nav(() => go(step + 1)); toTop(); };
+$('back').onclick = () => { stop(); nav(() => go(step - 1)); toTop(); };
 $('replay').onclick = () => { stop(); step = 0; renderStep(); play(); };
 $('play').onclick = play;
 $('menu').onclick = () => document.body.classList.toggle('drawer');
-$('tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (!t) return; if (t.dataset.v === 'learn') { open(cur.id, step); } else { history.replaceState(null, '', '#' + t.dataset.v); view = t.dataset.v; setView(); renderTree(); } });
+$('tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (!t) return; nav(() => { if (t.dataset.v === 'learn') { open(cur.id, step); } else { view = t.dataset.v; setView(); renderTree(); } }); toTop(); });
 $('q').addEventListener('input', e => { query = e.target.value.trim(); renderTree(); });
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('mods').querySelector('[data-l]'); if (b) { open(b.dataset.l, 0); e.target.blur(); } } if (e.key === 'Escape') { e.target.value = ''; query = ''; renderTree(); e.target.blur(); } });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('mods').querySelector('[data-l]'); if (b) { nav(() => open(b.dataset.l, 0)); e.target.blur(); toTop(); } } if (e.key === 'Escape') { e.target.value = ''; query = ''; renderTree(); e.target.blur(); } });
 document.addEventListener('click', e => {
  const o = e.target.closest('.q .o'); if (o) { const id = o.closest('[data-q]').dataset.q; if (store.quiz[id] == null) { store.quiz[id] = +o.dataset.i; save(); renderPractice(); } return; }
  if (e.target.id === 'qreset') { store.quiz = {}; save(); renderPractice(); return; }
@@ -248,17 +267,22 @@ document.addEventListener('keydown', e => {
  if (e.target.tagName === 'INPUT') return;
  if (e.key === '/') { e.preventDefault(); $('q').focus(); return; }
  if (view !== 'learn') return;
- if (e.key === 'ArrowRight') { stop(); go(step + 1); }
- else if (e.key === 'ArrowLeft') { stop(); go(step - 1); }
+ if (e.key === 'ArrowRight') { stop(); nav(() => go(step + 1)); }
+ else if (e.key === 'ArrowLeft') { stop(); nav(() => go(step - 1)); }
  else if (e.key === 'r' || e.key === 'R') $('replay').click();
  else if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); play(); }
 });
 function route() {
- const h = location.hash.slice(1);
- if (['practice', 'roadmap', 'cheats'].includes(h)) { view = h; setView(); renderTree(); return; }
- if (h && flat.some(l => l.id === h) && h !== cur.id) { open(h, 0); return; }
- view = 'learn'; setView(); renderTree(); renderLesson();
+ let h = decodeURIComponent(location.hash.slice(1));
+ if (!h && store.last) { h = store.last.slice(1); history.replaceState(null, '', store.last); }
+ if (['practice', 'roadmap', 'cheats'].includes(h)) { if (!booted) restoreLesson(store.lesson); booted = true; view = h; setView(); renderTree(); return; }
+ const [id, n] = h.split('/'), l = flat.find(x => x.id === id) || flat[0];
+ const s = n ? (parseInt(n, 10) || 1) - 1 : 0;
+ if (booted && view === 'learn' && l === cur && s === step && h === pageUrl().slice(1)) return;
+ booted = true; stop(); open(l.id, s);
 }
+let booted = false;
+addEventListener('popstate', route);
 addEventListener('hashchange', route);
 route();
 }
