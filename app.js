@@ -242,22 +242,19 @@ function renderCheats() {
  $('p-cheats').innerHTML = `<h1>Cheatsheets</h1><p class="sub">Tóm tắt để dán cạnh màn hình. Bấm Copy để lấy dạng text.</p><div class="grid">${C.cheats.map((c, i) => `<div class="box"><h3 style="justify-content:space-between">${esc(c.t)}<button class="btn" data-c="${i}" style="min-height:32px;padding:2px 10px;font-size:12px">Copy</button></h3><ul>${c.i.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>`;
 }
 
-const mobile = matchMedia('(max-width:760px)');
-const toTop = () => { if (mobile.matches) window.scrollTo({top: 0, behavior: reduce ? 'auto' : 'smooth'}); };
-
 $('mods').addEventListener('click', e => {
- const lb = e.target.closest('[data-l]'); if (lb) { stop(); nav(() => open(lb.dataset.l, store.done[lb.dataset.l] ? 0 : (store.seen[lb.dataset.l] || 0))); toTop(); return; }
+ const lb = e.target.closest('[data-l]'); if (lb) { stop(); nav(() => open(lb.dataset.l, store.done[lb.dataset.l] ? 0 : (store.seen[lb.dataset.l] || 0))); return; }
  const mb = e.target.closest('.mod>button'); if (mb) { const m = mb.parentElement; m.classList.toggle('open'); store['open' + m.dataset.m] = m.classList.contains('open'); mb.setAttribute('aria-expanded', m.classList.contains('open')); save(); }
 });
-$('steps').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { stop(); nav(() => go(+b.dataset.s)); toTop(); } });
-$('next').onclick = () => { stop(); nav(() => go(step + 1)); toTop(); };
-$('back').onclick = () => { stop(); nav(() => go(step - 1)); toTop(); };
+$('steps').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (b) { stop(); nav(() => go(+b.dataset.s)); } });
+$('next').onclick = () => { stop(); nav(() => go(step + 1)); };
+$('back').onclick = () => { stop(); nav(() => go(step - 1)); };
 $('replay').onclick = () => { stop(); step = 0; renderStep(); play(); };
 $('play').onclick = play;
 $('menu').onclick = () => document.body.classList.toggle('drawer');
-$('tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (!t) return; nav(() => { if (t.dataset.v === 'learn') { open(cur.id, step); } else { view = t.dataset.v; setView(); renderTree(); } }); toTop(); });
+$('tabs').addEventListener('click', e => { const t = e.target.closest('.tab'); if (!t) return; nav(() => { if (t.dataset.v === 'learn') { open(cur.id, step); } else { view = t.dataset.v; setView(); renderTree(); } }); });
 $('q').addEventListener('input', e => { query = e.target.value.trim(); renderTree(); });
-$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('mods').querySelector('[data-l]'); if (b) { nav(() => open(b.dataset.l, 0)); e.target.blur(); toTop(); } } if (e.key === 'Escape') { e.target.value = ''; query = ''; renderTree(); e.target.blur(); } });
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') { const b = $('mods').querySelector('[data-l]'); if (b) { nav(() => open(b.dataset.l, 0)); e.target.blur(); } } if (e.key === 'Escape') { e.target.value = ''; query = ''; renderTree(); e.target.blur(); } });
 document.addEventListener('click', e => {
  const o = e.target.closest('.q .o'); if (o) { const id = o.closest('[data-q]').dataset.q; if (store.quiz[id] == null) { store.quiz[id] = +o.dataset.i; save(); renderPractice(); } return; }
  if (e.target.id === 'qreset') { store.quiz = {}; save(); renderPractice(); return; }
